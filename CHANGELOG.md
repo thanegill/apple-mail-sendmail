@@ -4,6 +4,10 @@ Notable changes to apple-mail-sendmail. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Development
+
+- The unit tests use Swift Testing instead of a hand-written harness: `swift test --disable-xctest` runs them, and `--filter` runs a single test.
+
 ## [0.2.1] - 2026-11-18
 
 ### Development

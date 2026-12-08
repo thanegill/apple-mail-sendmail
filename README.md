@@ -236,7 +236,7 @@ Following `sysexits.h`:
 ```sh
 nix build                          # builds and runs the unit tests and MIME conformance check
 nix flake check -L                 # what CI runs on every PR
-nix develop --command swift run sendmail-test
+nix develop --command swift test --disable-xctest
 ```
 
 The unit tests never drive Mail.app. The live end-to-end harness, which
