@@ -71,6 +71,7 @@
                 fileset = pkgs.lib.fileset.unions [
                   ./Package.swift
                   ./Sources
+                  ./tests/SendmailCoreTests
                   ./tests/conformance
                 ];
               };
@@ -94,11 +95,15 @@
 
               doCheck = true;
               nativeCheckInputs = [ pkgs.python3 ];
+              # Not the hook's swiftpmCheckPhase: without --disable-testable-imports,
+              # which `swift build` rejects so it cannot go in swiftpmFlags,
+              # `swift test -c release` rebuilds SendmailCore with -enable-testing
+              # and relinks the apple-mail-sendmail that installPhase ships.
               checkPhase = ''
                 runHook preCheck
-                swift build -c release --product sendmail-test
-                swift build -c release --product sendmail-parse-dump
-                "$(swiftpmBinPath)/sendmail-test"
+                local flagsArray=(-j "$NIX_BUILD_CORES" -c release --disable-xctest --disable-testable-imports)
+                concatTo flagsArray swiftpmFlags
+                TERM=dumb swift test --disable-sandbox "''${flagsArray[@]}"
                 python3 -I tests/conformance/differential.py --dump "$(swiftpmBinPath)/sendmail-parse-dump" \
                   --corpus tests/conformance/corpus --corpus ${conformanceCorpus}
                 runHook postCheck
