@@ -15,9 +15,14 @@ let package = Package(
             path: "Sources/apple-mail-sendmail"
         ),
         .executableTarget(
-            name: "sendmail-test",
+            name: "sendmail-parse-dump",
             dependencies: ["SendmailCore"],
-            path: "Sources/sendmail-test"
+            path: "Sources/sendmail-parse-dump"
+        ),
+        .testTarget(
+            name: "SendmailCoreTests",
+            dependencies: ["SendmailCore"],
+            path: "tests/SendmailCoreTests"
         ),
     ]
 )

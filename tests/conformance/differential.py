@@ -1,12 +1,12 @@
 """Differential check of SendmailCore's MIME parse against CPython's email package.
 
-Usage: python3 -I differential.py --dump PATH/TO/sendmail-test
+Usage: python3 -I differential.py --dump PATH/TO/sendmail-parse-dump
        --corpus DIR [--corpus DIR ...] [--expected FILE] [--show-all]
 
 Each --corpus DIR is a root whose messages are named by their path below it
 (e.g. `cpython/msg_33.txt`); the names must be unique across roots.
 
-`sendmail-test --parse-dump FILE...` prints SendmailCore's view of each corpus
+`sendmail-parse-dump FILE...` prints SendmailCore's view of each corpus
 message. This script parses the same bytes with `email.policy.default`,
 selects body and attachment parts by SendmailCore's own rules (so only the
 MIME decoding is compared, not the product's part-selection policy), and
@@ -55,7 +55,7 @@ def corpus_files(corpus_dirs):
 
 def run_dump(dump_binary, files):
     completed = subprocess.run(
-        [str(dump_binary), "--parse-dump", *map(str, files)],
+        [str(dump_binary), *map(str, files)],
         check=True,
         capture_output=True,
     )
@@ -247,7 +247,7 @@ def load_expected(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dump", required=True, type=Path, help="path to the built sendmail-test executable")
+    parser.add_argument("--dump", required=True, type=Path, help="path to the built sendmail-parse-dump executable")
     parser.add_argument(
         "--corpus", type=Path, action="append", required=True,
         help="a corpus root; repeat for the repo's corpus and the fetched one",

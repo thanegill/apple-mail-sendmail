@@ -1,5 +1,6 @@
 import Foundation
 import SendmailCore
+import Testing
 
 private func attachmentFilenames(contentDisposition: String) throws -> [String] {
     let input = """
@@ -21,17 +22,17 @@ private func attachmentFilenames(contentDisposition: String) throws -> [String] 
     return MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8))).attachments.map(\.filename)
 }
 
-let mimeTests = TestSuite(name: "MIMEParser", cases: [
-    TestCase(name: "simple_text_plain") {
+@Suite struct MIMEParserTests {
+    @Test func simple_text_plain() throws {
         let input = "Subject: Hi\nContent-Type: text/plain; charset=utf-8\n\nHello.\n"
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.subject, "Hi")
-        try expectEqual(msg.body, "Hello.\n")
-        try expect(msg.attachments.isEmpty)
-    },
+        #expect(msg.subject == "Hi")
+        #expect(msg.body == "Hello.\n")
+        #expect(msg.attachments.isEmpty)
+    }
 
-    TestCase(name: "quoted_printable_body") {
+    @Test func quoted_printable_body() throws {
         let input = """
         Subject: QP
         Content-Type: text/plain; charset=utf-8
@@ -41,10 +42,10 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "café is good")
-    },
+        #expect(msg.body == "café is good")
+    }
 
-    TestCase(name: "quoted_printable_lowercase_hex") {
+    @Test func quoted_printable_lowercase_hex() throws {
         let input = """
         Subject: QP
         Content-Type: text/plain; charset=utf-8
@@ -54,10 +55,10 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "café is good")
-    },
+        #expect(msg.body == "café is good")
+    }
 
-    TestCase(name: "quoted_printable_invalid_hex_kept_literal") {
+    @Test func quoted_printable_invalid_hex_kept_literal() throws {
         let input = """
         Subject: QP
         Content-Type: text/plain; charset=utf-8
@@ -67,19 +68,19 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "a=ZZb")
-    },
+        #expect(msg.body == "a=ZZb")
+    }
 
-    TestCase(name: "rfc2045_quoted_printable_transport_padding") {
+    @Test func rfc2045_quoted_printable_transport_padding() throws {
         for lineBreak in ["\n", "\r\n"] {
             let body = ["padded   ", "soft= \t", "break", "kept=20", "tab=09", "end="].joined(separator: lineBreak)
             let input = "Content-Type: text/plain; charset=utf-8\(lineBreak)Content-Transfer-Encoding: quoted-printable\(lineBreak)\(lineBreak)\(body)"
             let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-            try expectEqual(msg.body, ["padded", "softbreak", "kept ", "tab\t", "end"].joined(separator: lineBreak))
+            #expect(msg.body == ["padded", "softbreak", "kept ", "tab\t", "end"].joined(separator: lineBreak))
         }
-    },
+    }
 
-    TestCase(name: "base64_body") {
+    @Test func base64_body() throws {
         let input = """
         Subject: B64
         Content-Type: text/plain; charset=utf-8
@@ -89,10 +90,10 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "Hello\n")
-    },
+        #expect(msg.body == "Hello\n")
+    }
 
-    TestCase(name: "multipart_with_attachment") {
+    @Test func multipart_with_attachment() throws {
         let input = """
         To: a@x.com
         Subject: with attachment
@@ -113,21 +114,21 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "Body part text.")
-        try expectEqual(msg.attachments.count, 1)
-        try expectEqual(msg.attachments[0].filename, "data.bin")
-        try expectEqual(msg.attachments[0].contentType, "application/octet-stream")
-        try expectEqual(msg.attachments[0].data, Data("Hello\n".utf8))
-    },
+        #expect(msg.body == "Body part text.")
+        try #require(msg.attachments.count == 1)
+        #expect(msg.attachments[0].filename == "data.bin")
+        #expect(msg.attachments[0].contentType == "application/octet-stream")
+        #expect(msg.attachments[0].data == Data("Hello\n".utf8))
+    }
 
-    TestCase(name: "subject_encoded_word_decoded") {
+    @Test func subject_encoded_word_decoded() throws {
         let input = "Subject: =?UTF-8?B?SGVsbG8=?=\nContent-Type: text/plain\n\nbody"
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.subject, "Hello")
-    },
+        #expect(msg.subject == "Hello")
+    }
 
-    TestCase(name: "to_cc_bcc_collected") {
+    @Test func to_cc_bcc_collected() throws {
         let input = """
         To: a@x, "Bob B" <b@y>
         Cc: c@z
@@ -139,15 +140,15 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.to.count, 2)
-        try expectEqual(msg.to[0].address, "a@x")
-        try expectEqual(msg.to[1].displayName, "Bob B")
-        try expectEqual(msg.to[1].address, "b@y")
-        try expectEqual(msg.cc.first?.address, "c@z")
-        try expectEqual(msg.bcc.first?.address, "d@w")
-    },
+        try #require(msg.to.count == 2)
+        #expect(msg.to[0].address == "a@x")
+        #expect(msg.to[1].displayName == "Bob B")
+        #expect(msg.to[1].address == "b@y")
+        #expect(msg.cc.first?.address == "c@z")
+        #expect(msg.bcc.first?.address == "d@w")
+    }
 
-    TestCase(name: "from_header_first_mailbox_collected") {
+    @Test func from_header_first_mailbox_collected() throws {
         let input = """
         From: "Work Bot" <work@example.test>, other@example.test
         To: a@example.test
@@ -157,26 +158,26 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.from?.displayName, "Work Bot")
-        try expectEqual(msg.from?.address, "work@example.test")
-    },
+        #expect(msg.from?.displayName == "Work Bot")
+        #expect(msg.from?.address == "work@example.test")
+    }
 
-    TestCase(name: "from_header_encoded_word_display_name_decoded") {
+    @Test func from_header_encoded_word_display_name_decoded() throws {
         let input = "From: =?UTF-8?B?QsO8cm8gQm90?= <work@example.test>\nContent-Type: text/plain\n\nbody"
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.from?.displayName, "Büro Bot")
-        try expectEqual(msg.from?.address, "work@example.test")
-    },
+        #expect(msg.from?.displayName == "Büro Bot")
+        #expect(msg.from?.address == "work@example.test")
+    }
 
-    TestCase(name: "missing_from_header_leaves_from_nil") {
+    @Test func missing_from_header_leaves_from_nil() throws {
         let input = "To: a@example.test\nContent-Type: text/plain\n\nbody"
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectNil(msg.from)
-    },
+        #expect(msg.from == nil)
+    }
 
-    TestCase(name: "html_only_body_stripped_to_text") {
+    @Test func html_only_body_stripped_to_text() throws {
         let input = """
         Subject: html
         Content-Type: text/html; charset=utf-8
@@ -185,12 +186,12 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expect(msg.body.contains("Hi"))
-        try expect(msg.body.contains("there"))
-        try expect(!msg.body.contains("<p>"))
-    },
+        #expect(msg.body.contains("Hi"))
+        #expect(msg.body.contains("there"))
+        #expect(!msg.body.contains("<p>"))
+    }
 
-    TestCase(name: "html_body_preserved_alongside_plain_text") {
+    @Test func html_body_preserved_alongside_plain_text() throws {
         // The text/html part must not become a phantom attachment once
         // text/plain has filled the body.
         let input = """
@@ -209,13 +210,13 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "plain body")
-        try expectNotNil(msg.htmlBody)
-        try expect(msg.htmlBody!.contains("<p>html body</p>"))
-        try expect(msg.attachments.isEmpty, "text/html sibling must not be promoted to an attachment")
-    },
+        #expect(msg.body == "plain body")
+        try #require(msg.htmlBody != nil)
+        #expect(msg.htmlBody!.contains("<p>html body</p>"))
+        #expect(msg.attachments.isEmpty, "text/html sibling must not be promoted to an attachment")
+    }
 
-    TestCase(name: "multipart_mixed_wrapper_with_no_attachments") {
+    @Test func multipart_mixed_wrapper_with_no_attachments() throws {
         // email-output's shape without --attach: a multipart/mixed wrapper
         // around only the multipart/alternative body.
         let input = """
@@ -240,30 +241,30 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expect(msg.attachments.isEmpty, "outer multipart/mixed wrapper must not count as an attachment")
-        try expectNotNil(msg.htmlBody)
-        try expect(msg.htmlBody!.contains("<p>hello</p>"))
-        try expect(msg.body.contains("hello"))
-        try expect(!msg.body.contains("color: red"), "CSS leaked into body: \(msg.body)")
-    },
+        #expect(msg.attachments.isEmpty, "outer multipart/mixed wrapper must not count as an attachment")
+        try #require(msg.htmlBody != nil)
+        #expect(msg.htmlBody!.contains("<p>hello</p>"))
+        #expect(msg.body.contains("hello"))
+        #expect(!msg.body.contains("color: red"), "CSS leaked into body: \(msg.body)")
+    }
 
-    TestCase(name: "html_only_message_populates_both_body_and_htmlBody") {
+    @Test func html_only_message_populates_both_body_and_htmlBody() throws {
         let input = "Subject: html\nContent-Type: text/html; charset=utf-8\n\n<p>only</p>"
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "only")
-        try expectEqual(msg.htmlBody, "<p>only</p>")
-    },
+        #expect(msg.body == "only")
+        #expect(msg.htmlBody == "<p>only</p>")
+    }
 
-    TestCase(name: "plain_only_message_leaves_htmlBody_nil") {
+    @Test func plain_only_message_leaves_htmlBody_nil() throws {
         let input = "Subject: plain\nContent-Type: text/plain\n\njust text"
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "just text")
-        try expectNil(msg.htmlBody)
-    },
+        #expect(msg.body == "just text")
+        #expect(msg.htmlBody == nil)
+    }
 
-    TestCase(name: "html_style_block_contents_dropped") {
+    @Test func html_style_block_contents_dropped() throws {
         let input = """
         Subject: styled
         Content-Type: text/html; charset=utf-8
@@ -282,12 +283,12 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expect(!msg.body.contains("padding"), "CSS leaked into body: \(msg.body)")
-        try expect(!msg.body.contains("border-color"), "CSS leaked into body: \(msg.body)")
-        try expect(msg.body.contains("test1"))
-    },
+        #expect(!msg.body.contains("padding"), "CSS leaked into body: \(msg.body)")
+        #expect(!msg.body.contains("border-color"), "CSS leaked into body: \(msg.body)")
+        #expect(msg.body.contains("test1"))
+    }
 
-    TestCase(name: "multipart_alternative_empty_plain_falls_back_to_html") {
+    @Test func multipart_alternative_empty_plain_falls_back_to_html() throws {
         let input = """
         Subject: empty plain fallback
         Content-Type: multipart/alternative; boundary="ALT"
@@ -305,19 +306,19 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expect(msg.body.contains("fallback text"))
-        try expect(!msg.body.contains("color: red"))
-    },
+        #expect(msg.body.contains("fallback text"))
+        #expect(!msg.body.contains("color: red"))
+    }
 
-    TestCase(name: "html_paragraphs_become_newline_separated") {
+    @Test func html_paragraphs_become_newline_separated() throws {
         let html = "<html><body><p>one</p><p>two</p><p>three</p></body></html>"
         let input = "Subject: paras\nContent-Type: text/html\n\n\(html)"
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "one\ntwo\nthree")
-    },
+        #expect(msg.body == "one\ntwo\nthree")
+    }
 
-    TestCase(name: "inline_related_image_not_promoted_to_attachment") {
+    @Test func inline_related_image_not_promoted_to_attachment() throws {
         // A named attachment beside the inline image still counts.
         let input = """
         Subject: related
@@ -345,13 +346,13 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expect(msg.attachments.count == 1, "inline image must not be promoted to an attachment")
-        try expectEqual(msg.attachments[0].filename, "x.pdf")
-        try expectEqual(msg.attachments[0].contentType, "application/pdf")
-        try expectNotNil(msg.htmlBody)
-    },
+        #expect(msg.attachments.count == 1, "inline image must not be promoted to an attachment")
+        #expect(msg.attachments[0].filename == "x.pdf")
+        #expect(msg.attachments[0].contentType == "application/pdf")
+        try #require(msg.htmlBody != nil)
+    }
 
-    TestCase(name: "attachment_filename_preserves_case") {
+    @Test func attachment_filename_preserves_case() throws {
         let input = """
         Subject: case
         MIME-Version: 1.0
@@ -370,11 +371,11 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         --BOUND--
         """
         let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-        try expectEqual(msg.attachments.count, 1)
-        try expectEqual(msg.attachments[0].filename, "Report-Q3.PDF")
-    },
+        try #require(msg.attachments.count == 1)
+        #expect(msg.attachments[0].filename == "Report-Q3.PDF")
+    }
 
-    TestCase(name: "attachment_filename_encoded_word_decoded") {
+    @Test func attachment_filename_encoded_word_decoded() throws {
         // The base64 payload of the encoded-word is case-sensitive; "w6l0w6kucGRm"
         // is the UTF-8 bytes of "\u{E9}t\u{E9}.pdf".
         let input = """
@@ -395,11 +396,11 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         --BOUND--
         """
         let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-        try expectEqual(msg.attachments.count, 1)
-        try expectEqual(msg.attachments[0].filename, "\u{E9}t\u{E9}.pdf")
-    },
+        try #require(msg.attachments.count == 1)
+        #expect(msg.attachments[0].filename == "\u{E9}t\u{E9}.pdf")
+    }
 
-    TestCase(name: "uppercase_disposition_type_and_param_name") {
+    @Test func uppercase_disposition_type_and_param_name() throws {
         let input = """
         Subject: upper
         MIME-Version: 1.0
@@ -428,11 +429,11 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         --BOUND--
         """
         let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-        try expectEqual(msg.body, "Body.")
-        try expectEqual(msg.attachments.map(\.filename), ["attachment-1.bin", "Notes.CSV"])
-    },
+        #expect(msg.body == "Body.")
+        #expect(msg.attachments.map(\.filename) == ["attachment-1.bin", "Notes.CSV"])
+    }
 
-    TestCase(name: "rfc2231_extended_filename_preferred_over_plain") {
+    @Test func rfc2231_extended_filename_preferred_over_plain() throws {
         let input = """
         Subject: 2231
         MIME-Version: 1.0
@@ -450,10 +451,10 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         --BOUND--
         """
         let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-        try expectEqual(msg.attachments.map(\.filename), ["\u{E9}t\u{E9}.pdf"])
-    },
+        #expect(msg.attachments.map(\.filename) == ["\u{E9}t\u{E9}.pdf"])
+    }
 
-    TestCase(name: "rfc2231_content_type_name_with_charset_and_language") {
+    @Test func rfc2231_content_type_name_with_charset_and_language() throws {
         let input = """
         Subject: 2231
         MIME-Version: 1.0
@@ -470,11 +471,11 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         --BOUND--
         """
         let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-        try expectEqual(msg.body, "Body.")
-        try expectEqual(msg.attachments.map(\.filename), ["R\u{E9}sum\u{E9}.txt"])
-    },
+        #expect(msg.body == "Body.")
+        #expect(msg.attachments.map(\.filename) == ["R\u{E9}sum\u{E9}.txt"])
+    }
 
-    TestCase(name: "rfc2231_filename_continuations") {
+    @Test func rfc2231_filename_continuations() throws {
         let input = """
         Subject: 2231
         MIME-Version: 1.0
@@ -492,43 +493,28 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         --BOUND--
         """
         let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-        try expectEqual(msg.attachments.map(\.filename), ["\u{E9}t\u{E9}-Long Name.pdf"])
-    },
+        #expect(msg.attachments.map(\.filename) == ["\u{E9}t\u{E9}-Long Name.pdf"])
+    }
 
-    TestCase(name: "rfc2231_literal_continuations_rfc2047_decoded") {
-        try expectEqual(
-            try attachmentFilenames(contentDisposition: #"attachment; filename*0="=?UTF-8?B?w6l0"; filename*1="w6kucGRm?=""#),
-            ["\u{E9}t\u{E9}.pdf"]
-        )
-        try expectEqual(
-            try attachmentFilenames(contentDisposition: #"attachment; filename*0="=?UTF-8?B?w6l0w6kucGRm?=""#),
-            ["\u{E9}t\u{E9}.pdf"]
-        )
-    },
+    @Test func rfc2231_literal_continuations_rfc2047_decoded() throws {
+        try #expect(attachmentFilenames(contentDisposition: #"attachment; filename*0="=?UTF-8?B?w6l0"; filename*1="w6kucGRm?=""#) == ["\u{E9}t\u{E9}.pdf"])
+        try #expect(attachmentFilenames(contentDisposition: #"attachment; filename*0="=?UTF-8?B?w6l0w6kucGRm?=""#) == ["\u{E9}t\u{E9}.pdf"])
+    }
 
     // The RFC's `title` and `URL` parameters are renamed to `filename`.
-    TestCase(name: "rfc2231_section_examples") {
-        try expectEqual(
-            try attachmentFilenames(contentDisposition: #"attachment; filename*0="ftp://"; filename*1="cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar""#),
-            ["ftp://cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar"]
-        )
-        try expectEqual(
-            try attachmentFilenames(contentDisposition: "attachment; filename*=us-ascii'en-us'This%20is%20%2A%2A%2Afun%2A%2A%2A"),
-            ["This is ***fun***"]
-        )
-        try expectEqual(
-            try attachmentFilenames(contentDisposition: #"attachment; filename*0*=us-ascii'en'This%20is%20even%20more%20; filename*1*=%2A%2A%2Afun%2A%2A%2A%20; filename*2="isn't it!""#),
-            ["This is even more ***fun*** isn't it!"]
-        )
-    },
+    @Test func rfc2231_section_examples() throws {
+        try #expect(attachmentFilenames(contentDisposition: #"attachment; filename*0="ftp://"; filename*1="cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar""#) == ["ftp://cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar"])
+        try #expect(attachmentFilenames(contentDisposition: "attachment; filename*=us-ascii'en-us'This%20is%20%2A%2A%2Afun%2A%2A%2A") == ["This is ***fun***"])
+        try #expect(attachmentFilenames(contentDisposition: #"attachment; filename*0*=us-ascii'en'This%20is%20even%20more%20; filename*1*=%2A%2A%2Afun%2A%2A%2A%20; filename*2="isn't it!""#) == ["This is even more ***fun*** isn't it!"])
+    }
 
-    TestCase(name: "rfc2045_charset_followed_by_comment") {
+    @Test func rfc2045_charset_followed_by_comment() throws {
         let input = "Content-Type: text/plain; charset=iso-8859-1 (Latin text)\nContent-Transfer-Encoding: quoted-printable\n\ncaf=E9"
         let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-        try expectEqual(msg.body, "caf\u{E9}")
-    },
+        #expect(msg.body == "caf\u{E9}")
+    }
 
-    TestCase(name: "rfc2046_sec5_1_1_sample_with_headerless_part") {
+    @Test func rfc2046_sec5_1_1_sample_with_headerless_part() throws {
         let input = """
         From: Nathaniel Borenstein <nsb@bellcore.com>
         To: Ned Freed <ned@innosoft.com>
@@ -556,11 +542,11 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         This is the epilogue.  It is also to be ignored.
         """
         let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-        try expectEqual(msg.body, "This is implicitly typed plain US-ASCII text.\nIt does NOT end with a linebreak.")
-        try expect(msg.attachments.isEmpty)
-    },
+        #expect(msg.body == "This is implicitly typed plain US-ASCII text.\nIt does NOT end with a linebreak.")
+        #expect(msg.attachments.isEmpty)
+    }
 
-    TestCase(name: "only_the_line_break_before_a_delimiter_is_dropped") {
+    @Test func only_the_line_break_before_a_delimiter_is_dropped() throws {
         for lineBreak in ["\n", "\r\n"] {
             let input = [
                 "Content-Type: multipart/mixed; boundary=\"B\"",
@@ -581,12 +567,12 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
                 "",
             ].joined(separator: lineBreak)
             let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-            try expectEqual(msg.body, "Body.\(lineBreak)\(lineBreak)")
-            try expectEqual(msg.attachments.map(\.data), [Data("line one\(lineBreak)".utf8)])
+            #expect(msg.body == "Body.\(lineBreak)\(lineBreak)")
+            #expect(msg.attachments.map(\.data) == [Data("line one\(lineBreak)".utf8)])
         }
-    },
+    }
 
-    TestCase(name: "rfc2046_digest_parts_default_to_message_rfc822") {
+    @Test func rfc2046_digest_parts_default_to_message_rfc822() throws {
         let input = """
         Subject: Internet Digest, volume 42
         MIME-Version: 1.0
@@ -615,13 +601,13 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         ------ main boundary ------
         """
         let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-        try expectEqual(msg.body, "...Introductory text or table of contents...\n")
-        try expectEqual(msg.attachments.map(\.contentType), ["message/rfc822"])
-        try expect(String(decoding: msg.attachments[0].data, as: UTF8.self).hasPrefix("From: someone-else\n"))
-    },
+        #expect(msg.body == "...Introductory text or table of contents...\n")
+        #expect(msg.attachments.map(\.contentType) == ["message/rfc822"])
+        #expect(String(decoding: msg.attachments[0].data, as: UTF8.self).hasPrefix("From: someone-else\n"))
+    }
 
     // As CPython's test_email msg_33 sends them.
-    TestCase(name: "rfc2231_extended_boundary_and_charset") {
+    @Test func rfc2231_extended_boundary_and_charset() throws {
         let input = """
         Content-Type: multipart/signed; micalg*=ansi-x3.4-1968''pgp-md5;
         \tboundary*="ansi-x3.4-1968''EeQfGwPcQSOJBaQU"
@@ -634,53 +620,41 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         --EeQfGwPcQSOJBaQU--
         """
         let msg = MIMEParser.parse(try RFC822Parser.parse(Data(input.utf8)))
-        try expectEqual(msg.body, "caf\u{E9}")
-    },
+        #expect(msg.body == "caf\u{E9}")
+    }
 
-    TestCase(name: "rfc2231_continuation_gap_stops_joining") {
-        try expectEqual(
-            try attachmentFilenames(contentDisposition: "attachment; filename*0*=UTF-8''a; filename*2*=c"),
-            ["a"]
-        )
-    },
+    @Test func rfc2231_continuation_gap_stops_joining() throws {
+        try #expect(attachmentFilenames(contentDisposition: "attachment; filename*0*=UTF-8''a; filename*2*=c") == ["a"])
+    }
 
-    TestCase(name: "rfc2231_malformed_percent_escapes_kept_literal") {
-        try expectEqual(
-            try attachmentFilenames(contentDisposition: "attachment; filename*=UTF-8''a%ZZb%"),
-            ["a%ZZb%"]
-        )
-        try expectEqual(
-            try attachmentFilenames(contentDisposition: "attachment; filename*=UTF-8''a%4"),
-            ["a%4"]
-        )
-    },
+    @Test func rfc2231_malformed_percent_escapes_kept_literal() throws {
+        try #expect(attachmentFilenames(contentDisposition: "attachment; filename*=UTF-8''a%ZZb%") == ["a%ZZb%"])
+        try #expect(attachmentFilenames(contentDisposition: "attachment; filename*=UTF-8''a%4") == ["a%4"])
+    }
 
-    TestCase(name: "rfc2231_extended_preferred_over_continuations") {
-        try expectEqual(
-            try attachmentFilenames(contentDisposition: "attachment; filename*0*=UTF-8''cont.pdf; filename*=UTF-8''whole.pdf"),
-            ["whole.pdf"]
-        )
-    },
+    @Test func rfc2231_extended_preferred_over_continuations() throws {
+        try #expect(attachmentFilenames(contentDisposition: "attachment; filename*0*=UTF-8''cont.pdf; filename*=UTF-8''whole.pdf") == ["whole.pdf"])
+    }
 
-    TestCase(name: "stripHTML_does_not_double_decode_escaped_entity") {
+    @Test func stripHTML_does_not_double_decode_escaped_entity() throws {
         let input = "Subject: e\nContent-Type: text/html; charset=utf-8\n\n<p>&amp;lt;</p>"
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "&lt;")
-    },
+        #expect(msg.body == "&lt;")
+    }
 
-    TestCase(name: "stripHTML_decodes_numeric_and_hex_references") {
+    @Test func stripHTML_decodes_numeric_and_hex_references() throws {
         let rsquo = "\u{2019}"
         let dec = "Subject: e\nContent-Type: text/html; charset=utf-8\n\n<p>it&#8217;s</p>"
         let msgDec = MIMEParser.parse(try RFC822Parser.parse(Data(dec.utf8)))
-        try expectEqual(msgDec.body, "it\(rsquo)s")
+        #expect(msgDec.body == "it\(rsquo)s")
 
         let hex = "Subject: e\nContent-Type: text/html; charset=utf-8\n\n<p>it&#x2019;s</p>"
         let msgHex = MIMEParser.parse(try RFC822Parser.parse(Data(hex.utf8)))
-        try expectEqual(msgHex.body, "it\(rsquo)s")
-    },
+        #expect(msgHex.body == "it\(rsquo)s")
+    }
 
-    TestCase(name: "stripHTML_basic_tag_and_entity_mix") {
+    @Test func stripHTML_basic_tag_and_entity_mix() throws {
         let input = """
         Subject: mix
         Content-Type: text/html; charset=utf-8
@@ -689,10 +663,10 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "Tom & Jerry say <hi> \"now\"")
-    },
+        #expect(msg.body == "Tom & Jerry say <hi> \"now\"")
+    }
 
-    TestCase(name: "multipart_alternative_picks_text_plain") {
+    @Test func multipart_alternative_picks_text_plain() throws {
         let input = """
         Subject: alt
         Content-Type: multipart/alternative; boundary="ALT"
@@ -709,6 +683,6 @@ let mimeTests = TestSuite(name: "MIMEParser", cases: [
         """
         let raw = try RFC822Parser.parse(Data(input.utf8))
         let msg = MIMEParser.parse(raw)
-        try expectEqual(msg.body, "plain version")
-    },
-])
+        #expect(msg.body == "plain version")
+    }
+}

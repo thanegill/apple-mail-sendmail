@@ -1,5 +1,6 @@
 import Foundation
 import SendmailCore
+import Testing
 
 private final class PermissionProbe {
     var checks = 0
@@ -40,8 +41,8 @@ private func deliver(
     try MailDriver.deliver(message(html: html), emlBytes: Data("Subject: a11y\r\n\r\n<p>rich</p>".utf8), options: options, tmp: tmp, automation: automation)
 }
 
-let accessibilityTests = TestSuite(name: "Accessibility", cases: [
-    TestCase(name: "html_path_refuses_before_touching_mail_when_not_granted") {
+@Suite struct AccessibilityTests {
+    @Test func html_path_refuses_before_touching_mail_when_not_granted() throws {
         let probe = PermissionProbe(granted: false)
         let log = EventLog()
         let mail = FakeMail()
@@ -51,24 +52,24 @@ let accessibilityTests = TestSuite(name: "Accessibility", cases: [
         } catch {
             thrown = error
         }
-        try expect(thrown is AccessibilityNotGranted, "expected AccessibilityNotGranted, got \(String(describing: thrown))")
-        try expectEqual(probe.checks, 1)
-        try expectEqual(mail.axCalls, 0)
-        try expect(mail.openedURLs.isEmpty && log.scripts.isEmpty, "nothing may reach Mail without Accessibility")
-    },
+        #expect(thrown is AccessibilityNotGranted, "expected AccessibilityNotGranted, got \(String(describing: thrown))")
+        #expect(probe.checks == 1)
+        #expect(mail.axCalls == 0)
+        #expect(mail.openedURLs.isEmpty && log.scripts.isEmpty, "nothing may reach Mail without Accessibility")
+    }
 
-    TestCase(name: "html_path_checks_once_then_drives_mail_when_granted") {
+    @Test func html_path_checks_once_then_drives_mail_when_granted() throws {
         let probe = PermissionProbe(granted: true)
         let log = EventLog()
         let mail = FakeMail()
         mail.messageTitle = "a11y"
         try deliver(html: true, probe: probe, log: log, mail: mail)
-        try expectEqual(probe.checks, 1)
-        try expect(log.scripts.isEmpty)
-        try expectEqual(mail.sendAgainPresses.count, 1)
-    },
+        #expect(probe.checks == 1)
+        #expect(log.scripts.isEmpty)
+        try #require(mail.sendAgainPresses.count == 1)
+    }
 
-    TestCase(name: "plain_message_refuses_before_touching_mail_when_not_granted") {
+    @Test func plain_message_refuses_before_touching_mail_when_not_granted() throws {
         let probe = PermissionProbe(granted: false)
         let log = EventLog()
         let mail = FakeMail()
@@ -78,57 +79,57 @@ let accessibilityTests = TestSuite(name: "Accessibility", cases: [
         } catch {
             thrown = error
         }
-        try expect(thrown is AccessibilityNotGranted, "expected AccessibilityNotGranted, got \(String(describing: thrown))")
-        try expectEqual(probe.checks, 1)
-        try expectEqual(mail.axCalls, 0)
-        try expect(mail.openedURLs.isEmpty && log.scripts.isEmpty, "nothing may reach Mail without Accessibility")
-    },
+        #expect(thrown is AccessibilityNotGranted, "expected AccessibilityNotGranted, got \(String(describing: thrown))")
+        #expect(probe.checks == 1)
+        #expect(mail.axCalls == 0)
+        #expect(mail.openedURLs.isEmpty && log.scripts.isEmpty, "nothing may reach Mail without Accessibility")
+    }
 
-    TestCase(name: "plain_message_drives_mail_through_send_again_when_granted") {
+    @Test func plain_message_drives_mail_through_send_again_when_granted() throws {
         let probe = PermissionProbe(granted: true)
         let log = EventLog()
         let mail = FakeMail()
         mail.messageTitle = "a11y"
         try deliver(html: false, probe: probe, log: log, mail: mail)
-        try expectEqual(probe.checks, 1)
-        try expect(log.scripts.isEmpty)
-        try expectEqual(mail.sendAgainPresses.count, 1)
-    },
+        #expect(probe.checks == 1)
+        #expect(log.scripts.isEmpty)
+        try #require(mail.sendAgainPresses.count == 1)
+    }
 
-    TestCase(name: "no_ui_never_checks_accessibility") {
+    @Test func no_ui_never_checks_accessibility() throws {
         let probe = PermissionProbe(granted: false)
         let log = EventLog()
         let mail = FakeMail()
         try deliver(html: false, probe: probe, log: log, mail: mail, options: noUIOptions())
-        try expectEqual(probe.checks, 0)
-        try expectEqual(mail.axCalls, 0)
-        try expectEqual(log.scripts.first?.params["kocl"], .type("bcke"))
-    },
+        #expect(probe.checks == 0)
+        #expect(mail.axCalls == 0)
+        #expect(log.scripts.first?.params["kocl"] == .type("bcke"))
+    }
 
-    TestCase(name: "error_offers_no_ui_for_plain_text") {
+    @Test func error_offers_no_ui_for_plain_text() throws {
         let error = AccessibilityNotGranted(osMajorVersion: 27)
-        try expect(error.description.contains("--no-ui"), error.description)
-        try expect(error.description.contains("Automation for Mail"), error.description)
-    },
+        #expect(error.description.contains("--no-ui"), "\(error.description)")
+        #expect(error.description.contains("Automation for Mail"), "\(error.description)")
+    }
 
-    TestCase(name: "error_names_the_accessibility_pane_before_macos_27") {
+    @Test func error_names_the_accessibility_pane_before_macos_27() throws {
         for osMajorVersion in [13, 14, 15, 26] {
             let error = AccessibilityNotGranted(osMajorVersion: osMajorVersion)
-            try expectEqual(error.settingsLocation, "System Settings > Privacy & Security > Accessibility")
-            try expect(error.description.contains("Privacy & Security > Accessibility."), "macOS \(osMajorVersion): \(error.description)")
+            #expect(error.settingsLocation == "System Settings > Privacy & Security > Accessibility")
+            #expect(error.description.contains("Privacy & Security > Accessibility."), "macOS \(osMajorVersion): \(error.description)")
         }
-    },
+    }
 
-    TestCase(name: "error_names_device_control_and_data_access_from_macos_27") {
+    @Test func error_names_device_control_and_data_access_from_macos_27() throws {
         for osMajorVersion in [27, 28] {
             let error = AccessibilityNotGranted(osMajorVersion: osMajorVersion)
-            try expectEqual(error.settingsLocation, "System Settings > Privacy & Security > Device Control and Data Access")
-            try expect(error.description.contains("Device Control and Data Access."), "macOS \(osMajorVersion): \(error.description)")
-            try expect(!error.description.contains("Privacy & Security > Accessibility"))
+            #expect(error.settingsLocation == "System Settings > Privacy & Security > Device Control and Data Access")
+            #expect(error.description.contains("Device Control and Data Access."), "macOS \(osMajorVersion): \(error.description)")
+            #expect(!error.description.contains("Privacy & Security > Accessibility"))
         }
-    },
+    }
 
-    TestCase(name: "refusal_carries_the_os_version_it_was_checked_on") {
+    @Test func refusal_carries_the_os_version_it_was_checked_on() throws {
         let probe = PermissionProbe(granted: false)
         var thrown: AccessibilityNotGranted?
         do {
@@ -136,6 +137,6 @@ let accessibilityTests = TestSuite(name: "Accessibility", cases: [
         } catch let error as AccessibilityNotGranted {
             thrown = error
         }
-        try expectEqual(thrown?.settingsLocation, "System Settings > Privacy & Security > Device Control and Data Access")
-    },
-])
+        #expect(thrown?.settingsLocation == "System Settings > Privacy & Security > Device Control and Data Access")
+    }
+}

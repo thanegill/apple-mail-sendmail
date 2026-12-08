@@ -5,12 +5,11 @@ Maintainer and agent notes. User-facing behaviour (install, permissions, usage, 
 ## Build, test, and dev loop
 
 ```sh
-nix build                                       # binary, unit tests and the MIME conformance check (checkPhase)
-nix flake check -L                              # same, plus shellcheck of the scripts; what CI runs
-nix develop --command swift run sendmail-test   # iterate on the unit tests
+nix build                                              # binary, unit tests and the MIME conformance check (checkPhase)
+nix flake check -L                                     # same, plus shellcheck of the scripts; what CI runs
+nix develop --command swift test --disable-xctest      # iterate on the unit tests
+nix develop --command swift test --disable-xctest --filter CLITests/dashT_sets_readRecipientsFromHeaders
 ```
-
-There is no single-test selector. To focus on one suite, comment out the others in `Sources/sendmail-test/main.swift`.
 
 `SENDMAIL_DRY_RUN=1 ./result/bin/apple-mail-sendmail -t < msg.eml` prints the step plan of the path the message takes (`EmlPlan`, or `PlainPlan` with `--no-ui`), one JSON object per line, and makes no Apple Event, Accessibility or Launch Services call. It still writes the `.eml` and attachment files.
 
@@ -46,13 +45,13 @@ Only `make_message` is retried (on -600 / -609 while a just-launched Mail is not
 
 ### MIME conformance check
 
-`tests/conformance/differential.py` compares SendmailCore's parse of every corpus message (via `sendmail-test --parse-dump`, a test-target-only entry, so the shipped binary has no dump mode) with CPython's `email` package. `checkPhase` runs it after the unit tests, so `nix build` fails on an unclassified divergence, including one caused by a nixpkgs bump changing Python.
+`tests/conformance/differential.py` compares SendmailCore's parse of every corpus message (via `sendmail-parse-dump`, an executable the package builds but does not install, so the shipped binary has no dump mode) with CPython's `email` package. `checkPhase` runs it after the unit tests, so `nix build` fails on an unclassified divergence, including one caused by a nixpkgs bump changing Python.
 
 Every divergence must be listed in `tests/conformance/expected-divergences.json` under a finding classed `ours-bug`, `python-quirk` or `intentional`; an unlisted divergence, or a listed one that no longer occurs, fails the run. A fix for an `ours-bug` finding removes its cases (and the finding) in the same commit. `--emit-unexpected` prints new cases ready to paste into a finding, and `--show-all` prints the expected ones with both values. To run it directly:
 
 ```sh
-nix develop --command swift build --product sendmail-test
-nix develop --command python3 -I tests/conformance/differential.py --dump .build/debug/sendmail-test \
+nix develop --command swift build --product sendmail-parse-dump
+nix develop --command python3 -I tests/conformance/differential.py --dump .build/debug/sendmail-parse-dump \
   --corpus tests/conformance/corpus --corpus "$(nix build --no-link --print-out-paths .#conformance-corpus)"
 ```
 
@@ -67,9 +66,13 @@ Third-party messages are fetched, not committed, by `.#conformance-corpus` (`con
 
 ## Project-specific constraints (read before changing)
 
-### Tests do not use XCTest
+### Tests use Swift Testing, not XCTest
 
-The Nix Swift toolchain on macOS does not ship the `xctest` helper binary, so `swift test` fails at the test-bundle link step with `FileSystemError ... path: "/private"`. The test target is an executable with a hand-written harness (`Sources/sendmail-test/TestHarness.swift`). Do not migrate it to XCTest or a `.testTarget`.
+XCTest on macOS needs Xcode's framework, which nixpkgs cannot provide, so its swiftpm hook runs `swift test --disable-xctest`. Pass `--disable-xctest` in the dev shell too: without it, `swift test` starts Xcode's XCTest runner, which loads a second copy of `_TestingInterop` from Xcode.
+
+The target lives in `tests/SendmailCoreTests`, not SwiftPM's usual `Tests/`: on a case-insensitive macOS volume `Tests/` is the same directory as `tests/`.
+
+Tests run in parallel, so none may change process-wide state: pass the environment to `CLI.parse(_:env:)` instead of calling `setenv`, and write files only under a `TempDir`.
 
 ### CLI parser is hand-rolled, not swift-argument-parser
 
@@ -85,7 +88,7 @@ Swift treats `"\r\n"` as a single `Character`. `RFC822Parser.unfold` normalizes 
 
 ### Swift 6 language mode: the delivery path is nonisolated on purpose
 
-Everything runs synchronously on the main thread; `SystemClock.sleep` pumps `RunLoop.current`, which is the main run loop only there. The one off-main hop is NSWorkspace's open completion handler, which runs on a concurrent queue: keep it `@Sendable` and nonisolated, never `@MainActor` (Swift 6 traps on that isolation mismatch at runtime). Marking `Clock` / `MailWorkspace` / `AXClient` `@MainActor` cascades through every delivery type, `MailDriver`, `PermissionCheck` and the test harness for no checked benefit, so they are left nonisolated.
+Everything runs synchronously on the main thread; `SystemClock.sleep` pumps `RunLoop.current`, which is the main run loop only there. The one off-main hop is NSWorkspace's open completion handler, which runs on a concurrent queue: keep it `@Sendable` and nonisolated, never `@MainActor` (Swift 6 traps on that isolation mismatch at runtime). Marking `Clock` / `MailWorkspace` / `AXClient` `@MainActor` cascades through every delivery type, `MailDriver`, `PermissionCheck` and the tests for no checked benefit, so they are left nonisolated.
 
 ### Draft is the product invariant
 
@@ -154,7 +157,7 @@ WKWebView applies the HTML's own CSS and otherwise Mail's "Fonts & Colors" prefe
 
 ## Packaging
 
-The package's `src` is a fileset of `Package.swift` and `Sources/` (plus `tests/conformance` for the check), so editing other docs or `tests/e2e/` does not rerun the Swift tests. `packages.e2e`, `packages.e2e-vm` and `packages.release` only shellcheck their scripts when built; their `checks.*` put that in `nix flake check`.
+The package's `src` is a fileset of `Package.swift`, `Sources/`, `tests/SendmailCoreTests` and `tests/conformance`, so editing other docs or `tests/e2e/` does not rerun the Swift tests. `packages.e2e`, `packages.e2e-vm` and `packages.release` only shellcheck their scripts when built; their `checks.*` put that in `nix flake check`.
 
 The dev shell includes [Tart](https://tart.run) for the e2e VM. Nixpkgs marks it unfree, so `perSystem` admits only `tart` through `allowUnfreePredicate`; do not replace that with a blanket `allowUnfree`. The `tart` override sets `doInstallCheck = false`: on macOS 27, running `tart.app` inside a build tags the bundle with `com.apple.macl`, Nix then cannot register the output ("clearing flags of path ...: Operation not permitted"), and the invalid store path cannot be garbage-collected unless the Nix daemon has Full Disk Access. Never run a store `.app` during a build. Drop the override once `flake.lock` pins a nixpkgs with Tart 2.41.1 or newer.
 
