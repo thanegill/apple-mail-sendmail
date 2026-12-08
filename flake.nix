@@ -97,8 +97,9 @@
               checkPhase = ''
                 runHook preCheck
                 swift build -c release --product sendmail-test
+                swift build -c release --product sendmail-parse-dump
                 "$(swiftpmBinPath)/sendmail-test"
-                python3 -I tests/conformance/differential.py --dump "$(swiftpmBinPath)/sendmail-test" \
+                python3 -I tests/conformance/differential.py --dump "$(swiftpmBinPath)/sendmail-parse-dump" \
                   --corpus tests/conformance/corpus --corpus ${conformanceCorpus}
                 runHook postCheck
               '';

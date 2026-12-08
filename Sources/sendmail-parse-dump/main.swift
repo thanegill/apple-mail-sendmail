@@ -1,8 +1,10 @@
 import Foundation
 import SendmailCore
 
-/// `sendmail-test --parse-dump FILE...`, for tests/conformance/differential.py.
-/// It lives in the test target so the shipped binary has no dump mode.
+/// `sendmail-parse-dump FILE...`, for tests/conformance/differential.py.
+/// A separate, uninstalled executable, so the shipped binary has no dump mode.
+exit(ParseDump.run(paths: Array(CommandLine.arguments.dropFirst())))
+
 enum ParseDump {
     static func run(paths: [String]) -> Int32 {
         var dump: [String: Any] = [:]
